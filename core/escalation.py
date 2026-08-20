@@ -23,6 +23,8 @@ class EscalationEngine:
     """Maps TCI level (1-5) to a concrete escalation action plan."""
 
     def evaluate(self, level: int) -> EscalationAction:
+        from core.instrumentation import log_instrumentation
+        log_instrumentation("EscalationEngine", "evaluate", {"input_level": level})
         if level == 1:
             return EscalationAction(
                 log=True, snapshot=False, sms=False,

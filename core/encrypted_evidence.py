@@ -89,6 +89,13 @@ class EncryptedEvidence:
         detections: list,
         camera_id: str = "CAM_COMBINED",
     ) -> Optional[EvidenceMetadata]:
+        if os.getenv("SENTRIX_EVAL_MODE") == "1":
+            print(f"[EncryptedEvidence-EVAL] Mock Evidence Saved")
+            return EvidenceMetadata(
+                file="mock.enc", timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ"), camera_id=camera_id,
+                tci=result.tci, level=result.level, status=result.status, incident_type=result.incident_type,
+                reason=result.reason, engine_scores=scores, detected_objects=[], sha256="mock_hash"
+            )
         try:
             # 1. Encode frame as JPEG bytes
             success, jpg_buffer = cv2.imencode(

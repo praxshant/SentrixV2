@@ -107,9 +107,15 @@ class AudioEngine:
 
     def detect_safe(self) -> Tuple[float, str]:
         """Non-blocking. Returns latest (score, label)."""
+        import time
+        start_time = time.time()
+        from core.instrumentation import log_instrumentation
         if not self.available:
+            log_instrumentation("AudioEngine", "missing_output", {"reason": "mic_unavailable"})
             return 0.0, "mic_unavailable"
         with self._lock:
+            latency = time.time() - start_time
+            log_instrumentation("AudioEngine", "inference", {"score": self.result.score, "label": self.result.label, "latency": latency})
             return self.result.score, self.result.label
 
     # Legacy alias

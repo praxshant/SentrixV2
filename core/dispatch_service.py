@@ -76,6 +76,10 @@ class DispatchService:
             pkg_dict["payload_json"] = json.dumps(pkg_dict)
 
             pkg = DispatchPackage(**pkg_dict)
+            if os.getenv("SENTRIX_EVAL_MODE") == "1":
+                print(f"[DispatchService-EVAL] Mock Package created: {pkg.id}")
+                return pkg
+
             database.save_dispatch_package(pkg)
             print(f"[DispatchService] Package created: {pkg.id} | Authority: {authority}")
             return pkg

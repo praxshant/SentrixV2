@@ -41,8 +41,11 @@ def get_session():
         session.close()
 
 
-def log_event(result, scores, snapshot_path, evidence_meta):
-    """Insert an EventLog row. Called by SystemEngine after each processed frame."""
+def log_event(result, scores: dict, snapshot_url: str = None, evidence_id: str = None):
+    """Log an incident to SQLite."""
+    if os.getenv("SENTRIX_EVAL_MODE") == "1":
+        print("[Database-EVAL] Mock Log Event")
+        return
     try:
         with get_session() as session:
             scores_copy = {k: v for k, v in scores.items() if isinstance(v, (int, float))}

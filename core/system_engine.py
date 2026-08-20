@@ -403,8 +403,10 @@ class SystemEngine:
 
         # Local fallback when cloud has failed repeatedly
         if self.cloud.fail_count >= 5:
-            weapon_score = max(weapon_score,
-                               self.fallback.detect_weapon_heuristic(combined_frame))
+            fallback_score = self.fallback.detect_weapon(combined_frame)
+            weapon_score = max(weapon_score, fallback_score)
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("SystemEngine", "fallback_activation", {"type": "cloud_to_local", "fallback_score": fallback_score, "final_weapon_score": weapon_score})
 
         # STEP 8: Build score dictionary
         scores = {
@@ -466,6 +468,15 @@ class SystemEngine:
         now    = time.time()
 
         # ── Siren: stays synchronous — hardware must fire immediately ──────────
+        from core.instrumentation import log_instrumentation
+        if fire_score >= 0.70:
+            log_instrumentation("SystemEngine", "override", {"type": "fire_override", "tci_level": result.level})
+        elif weapon_score >= 0.50:
+            log_instrumentation("SystemEngine", "override", {"type": "weapon_override", "tci_level": result.level})
+            
+        if unauthorized and result.level >= 2:
+            log_instrumentation("SystemEngine", "escalation", {"type": "unknown_face", "tci_level": result.level})
+
         if action.siren and not authorized_no_weapon and (now - self._last_siren_time > SIREN_COOLDOWN):
             try:
                 self.siren.activate()

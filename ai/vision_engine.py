@@ -44,7 +44,11 @@ class VisionEngine:
         Returns (highest_confidence, list_of_detection_dicts).
         Each detection dict: {label, conf, bbox: [x1,y1,x2,y2]}
         """
+        import time
+        start_time = time.time()
         if self._model is None or frame is None:
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("VisionEngine", "missing_output", {"reason": "model or frame is None"})
             return 0.0, []
         try:
             results = self._model(frame, verbose=False, classes=[0])[0]  # class 0 = person
@@ -62,6 +66,9 @@ class VisionEngine:
                 })
                 if conf > highest_conf:
                     highest_conf = conf
+            latency = time.time() - start_time
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("VisionEngine", "inference", {"confidence": highest_conf, "latency": latency, "num_detections": len(detections)})
             return highest_conf, detections
         except Exception as e:
             print(f"[VisionEngine] detect error: {e}")

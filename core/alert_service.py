@@ -101,6 +101,9 @@ class AlertService:
         self._dispatch_sms(message)
 
     def _dispatch_sms(self, message: str, media_url: Optional[str] = None):
+        if os.getenv("SENTRIX_EVAL_MODE") == "1":
+            print(f"[AlertService-EVAL] Mock SMS dispatch")
+            return
         if self._client:
             try:
                 kwargs = dict(body=message, from_=FROM_NUMBER, to=TO_NUMBER)
@@ -123,6 +126,9 @@ class AlertService:
             f"TCI score: {int(result.tci * 100)} percent. "
             f"Immediate attention required."
         )
+        if os.getenv("SENTRIX_EVAL_MODE") == "1":
+            print(f"[AlertService-EVAL] Mock Voice Call")
+            return
         if self._client:
             try:
                 twiml = f"<Response><Say>{msg}</Say></Response>"

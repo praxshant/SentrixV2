@@ -27,6 +27,9 @@ class Siren:
         t.start()
 
     def _beep(self, duration_ms: int):
+        if os.getenv("SENTRIX_EVAL_MODE") == "1":
+            print("[Siren-EVAL] Mock Siren Activation")
+            return
         print("[Siren] *** ALERT: LOCAL SIREN ACTIVATED ***")
         try:
             sys_name = platform.system()

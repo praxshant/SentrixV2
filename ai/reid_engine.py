@@ -54,13 +54,21 @@ class ReIDEngine:
 
     def extract_embedding(self, crop: np.ndarray) -> Optional[np.ndarray]:
         """Extract appearance embedding from a cropped person image."""
+        import time
+        start_time = time.time()
         if crop is None or crop.size == 0:
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("ReIDEngine", "missing_output", {"reason": "crop is None"})
             return None
         try:
             if self._extractor is not None:
                 rgb  = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
                 feat = self._extractor([rgb])
+                from core.instrumentation import log_instrumentation
+                log_instrumentation("ReIDEngine", "inference", {"type": "deep", "latency": time.time() - start_time})
                 return feat[0]
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("ReIDEngine", "inference", {"type": "histogram", "latency": time.time() - start_time})
             return self._extract_histogram(crop)
         except Exception as e:
             print(f"[ReIDEngine] embedding error: {e}")

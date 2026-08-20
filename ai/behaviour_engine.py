@@ -108,9 +108,13 @@ class BehaviourEngine:
                 results.append(BehaviourResult(score=0.10, label="normal"))
 
         if not results:
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("BehaviourEngine", "inference", {"score": 0.10, "label": "normal", "latency": time.time() - now})
             return 0.10, "normal"
 
         dominant = max(results, key=lambda r: r.score)
+        from core.instrumentation import log_instrumentation
+        log_instrumentation("BehaviourEngine", "inference", {"score": dominant.score, "label": dominant.label, "latency": time.time() - now})
         return dominant.score, dominant.label
 
     def _prune_old_tracks(self, active_ids: set):

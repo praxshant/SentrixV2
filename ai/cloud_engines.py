@@ -91,8 +91,16 @@ class CloudThreatEngine:
                 print(f"[CloudThreatEngine] Inference error ({model_id}): {e}")
             return 0.0
 
-    def _run_inference(self, frame) -> CloudThreatResult:
+        import time
+        start_time = time.time()
+        if os.getenv("SENTRIX_EVAL_MODE") == "1":
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("CloudThreatEngine", "inference", {"weapon_score": 0.0, "fire_score": 0.0, "latency": time.time() - start_time, "reason": "eval_mock"})
+            return CloudThreatResult(cloud_online=False)
+
         if self.demo_mode or not hasattr(self, '_requests') or not self.api_key:
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("CloudThreatEngine", "inference", {"weapon_score": 0.0, "fire_score": 0.0, "latency": time.time() - start_time, "reason": "demo_or_no_api"})
             return CloudThreatResult(cloud_online=False)
 
         try:
@@ -105,11 +113,15 @@ class CloudThreatEngine:
             result.theft_score   = self._infer_model(jpg_bytes, THEFT_MODEL_ID)
             result.harmful_score = self._infer_model(jpg_bytes, HARMFUL_MODEL_ID)
             self.fail_count      = 0
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("CloudThreatEngine", "inference", {"weapon_score": result.weapon_score, "fire_score": result.fire_score, "latency": time.time() - start_time})
             return result
 
         except Exception as e:
             print(f"[CloudThreatEngine] Inference failed: {e}")
             self.fail_count += 1
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("CloudThreatEngine", "exception", {"error": str(e), "latency": time.time() - start_time})
             return CloudThreatResult(cloud_online=False)
 
     def process_safe(self, frame) -> CloudThreatResult:

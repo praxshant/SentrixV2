@@ -102,7 +102,11 @@ class FaceEngine:
         Returns True if the person in frame matches an enrolled identity,
         or if a successful match occurred within the last AUTH_HOLD_SECONDS.
         """
+        import time
+        start_time = time.time()
         if frame is None or frame.size == 0:
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("FaceEngine", "missing_output", {"reason": "frame is None"})
             return False
 
         with self.encoding_lock:
@@ -153,15 +157,18 @@ class FaceEngine:
             except Exception as e:
                 print(f"[FaceEngine] Appearance matching error: {e}")
 
-        # ── Authorization Persistence ─────────────────────────────────────────
         now = time.time()
+        from core.instrumentation import log_instrumentation
         if recognized:
             self.last_authorized_time = now
+            log_instrumentation("FaceEngine", "inference", {"authorized": True, "latency": now - start_time})
             return True
 
         if (now - self.last_authorized_time) < self.authorized_hold_seconds:
+            log_instrumentation("FaceEngine", "inference", {"authorized": True, "reason": "hold", "latency": now - start_time})
             return True
 
+        log_instrumentation("FaceEngine", "inference", {"authorized": False, "latency": now - start_time})
         return False
 
     def reload_encodings(self):

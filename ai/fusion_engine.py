@@ -193,6 +193,8 @@ class FusionEngine:
             base = float(self.xgb_model.predict(x_input)[0])
         else:
             # Fallback naive weighted fusion
+            from core.instrumentation import log_instrumentation
+            log_instrumentation("FusionEngine", "fallback_activation", {"type": "xgboost_to_weighted"})
             base = sum(float(scores.get(key, 0.0)) * weight for key, weight in self.WEIGHTS.items())
 
         # STEP 3: Contextual boosters
@@ -232,6 +234,12 @@ class FusionEngine:
         # STEP 7: Compute explainability fields
         uncertainty, confidence_band = self._compute_uncertainty(scores, tci)
         top_factors = self._compute_top_factors(scores, tci)
+
+        from core.instrumentation import log_instrumentation
+        log_instrumentation("FusionEngine", "inference", {
+            "tci": tci, "level": level, "status": status, "incident_type": incident_type,
+            "uncertainty": uncertainty, "is_xgboost": self.xgb_model is not None
+        })
 
         return TCIResult(
             tci=round(tci, 4),
