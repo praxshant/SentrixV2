@@ -146,6 +146,18 @@ def main():
     except Exception as e:
         log_err(f"Vision engine error: {e}")
 
+    # 9.5 Local Weapon Detector
+    log_step("Local Weapon Detector")
+    try:
+        from ai.local_fallback_engine import LocalFallbackEngine
+        import numpy as np
+        lfe = LocalFallbackEngine()
+        dummy = np.zeros((480, 640, 3), dtype=np.uint8)
+        score = lfe.detect_weapon(dummy)
+        log_ok(f"Local fallback detector ran. Score: {score:.2f}")
+    except Exception as e:
+        log_err(f"Local fallback detector error: {e}")
+
     # 10. Audio Engine
     log_step("Audio Engine")
     try:

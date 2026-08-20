@@ -576,3 +576,142 @@ class SystemEngine:
     def get_live_metrics(self) -> dict:
         """Legacy API used by old WebSocket handler."""
         return state.get()
+
+    # ──────────────────────────────────────────────────────────────────────────
+    # Evaluation-only entry point  (SENTRIX_EVAL_MODE=1)
+    # ──────────────────────────────────────────────────────────────────────────
+
+    def process_eval_frame(self, frame: np.ndarray) -> dict:
+        """
+        Run the FULL inference+fusion+TCI pipeline on a caller-supplied frame.
+
+        Designed for the headless evaluation harness.  Differences vs process():
+          * Bypasses the frame-counter skip — every call runs ML inference.
+          * Bypasses camera acquisition — frame injected by caller.
+          * Does NOT draw a HUD or return an annotated image.
+          * Returns a structured dict with all scores + TCI result.
+          * All side effects remain mocked when SENTRIX_EVAL_MODE=1.
+
+        Never raises; returns an error-flagged dict on unexpected failure.
+        """
+        import time as _time
+        from core.instrumentation import log_instrumentation
+
+        _start = _time.time()
+        try:
+            combined_frame = frame.copy()
+
+            # STEP 2: Vision + Motion
+            try:
+                vision_score, detections = self.vision.detect(combined_frame)
+                motion_score = self.vision.motion_score(combined_frame)
+            except Exception as e:
+                print(f"[EvalFrame] Vision error: {e}")
+                vision_score, detections, motion_score = 0.0, [], 0.0
+
+            # STEP 3: Behaviour
+            try:
+                behaviour_score, behaviour_label = self.behaviour.classify(
+                    self._tracks, detections
+                )
+            except Exception as e:
+                print(f"[EvalFrame] Behaviour error: {e}")
+                behaviour_score, behaviour_label = 0.10, "normal"
+
+            # STEP 5: Identity
+            try:
+                authorized     = self.face.is_authorized(combined_frame)
+                unauthorized   = (not authorized) and (len(detections) > 0)
+                identity_score = 0.0 if authorized else (0.6 if unauthorized else 0.0)
+            except Exception as e:
+                print(f"[EvalFrame] Face error: {e}")
+                authorized, unauthorized, identity_score = False, False, 0.0
+
+            # STEP 4: Audio (cached from background thread)
+            try:
+                audio_score, audio_label = self.audio.detect_safe()
+            except Exception:
+                audio_score, audio_label = 0.0, "error"
+
+            # STEP 6: Cloud threat (mocked in EVAL_MODE)
+            try:
+                cloud_result  = self.cloud.process_safe(combined_frame)
+                weapon_score  = cloud_result.weapon_score
+                fire_score    = cloud_result.fire_score
+                theft_score   = cloud_result.theft_score
+                harmful_score = cloud_result.harmful_score
+            except Exception as e:
+                print(f"[EvalFrame] Cloud error: {e}")
+                weapon_score = fire_score = theft_score = harmful_score = 0.0
+                cloud_result = type("CR", (), {"cloud_online": False})()
+
+            # Local fallback path (exercises real code; side-effect mocked in EVAL_MODE)
+            if self.cloud.fail_count >= 5:
+                fallback_score = self.fallback.detect_weapon(combined_frame)
+                weapon_score   = max(weapon_score, fallback_score)
+                log_instrumentation("SystemEngine", "fallback_activation", {
+                    "type": "cloud_to_local",
+                    "fallback_score": fallback_score,
+                    "final_weapon_score": weapon_score,
+                })
+
+            # STEP 8: Score dict
+            scores = {
+                "vision":          vision_score,
+                "audio":           audio_score,
+                "motion":          motion_score,
+                "behaviour":       behaviour_score,
+                "behaviour_label": behaviour_label,
+                "identity":        identity_score,
+                "weapon":          weapon_score,
+                "fire":            fire_score,
+                "theft":           theft_score,
+                "harmful":         harmful_score,
+                "intrusion":       motion_score * 0.5 + identity_score * 0.5,
+                "unauthorized":    unauthorized,
+                "authorized":      authorized,
+            }
+
+            # STEP 9: Fusion + temporal smoothing
+            try:
+                raw_result   = self.fusion.compute(scores)
+                smooth_level = self.smoother.update(raw_result.level)
+                raw_result.level = smooth_level
+                result = raw_result
+            except Exception as e:
+                print(f"[EvalFrame] Fusion error: {e}")
+                result = TCIResult(0.0, 1, "NORMAL", "Fusion error", "normal", scores)
+
+            latency = _time.time() - _start
+
+            log_instrumentation("SystemEngine", "eval_frame_complete", {
+                "tci": result.tci, "level": result.level,
+                "status": result.status, "latency": latency,
+            })
+
+            return {
+                "vision_score":    vision_score,
+                "audio_score":     audio_score,
+                "behaviour_score": behaviour_score,
+                "motion_score":    motion_score,
+                "identity_score":  identity_score,
+                "weapon_score":    weapon_score,
+                "fire_score":      fire_score,
+                "tci":             result.tci,
+                "level":           result.level,
+                "status":          result.status,
+                "incident_type":   result.incident_type,
+                "reason":          result.reason,
+                "latency":         latency,
+                "authorized":      authorized,
+                "audio_label":     audio_label,
+                "behaviour_label": behaviour_label,
+                "error":           None,
+            }
+
+        except Exception as e:
+            latency = _time.time() - _start
+            print(f"[EvalFrame] Unexpected error: {e}")
+            log_instrumentation("SystemEngine", "eval_frame_error",
+                                {"error": str(e), "latency": latency})
+            return {"error": str(e), "latency": latency}
